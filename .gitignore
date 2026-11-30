@@ -1,0 +1,7 @@
+.venv/
+_downloads/
+logs/
+__pycache__/
+*.pyc
+_research/*.html
+_research/html2txt.py

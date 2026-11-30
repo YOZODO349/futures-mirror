@@ -1,0 +1,5 @@
+pydantic
+numpy
+apscheduler
+requests
+TA-Lib
