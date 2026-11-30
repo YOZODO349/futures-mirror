@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 _research/*.html
 _research/html2txt.py
+_shots/
+.py312/
+data/

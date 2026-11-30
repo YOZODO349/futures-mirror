@@ -24,24 +24,40 @@
 
 | 路径 | 内容 |
 |---|---|
-| `probe\` | 只读探针策略（不下单） |
+| `mirror\` | 核心，纯 Python：`watcher.py` 持仓比较，`ledger.py` 锚定台账，`view.py` 台账网页 |
+| `strategy\FmMirror.py` | 跟单策略（在无限易里跑） |
+| `strategy\FmHand.py` | 测试用代下单手，只在模拟盘用 |
+| `probe\FmProbe.py` | 只读探针 |
 | `tests\` | 离线自测 |
-| `tools\` | 部署、同步交接的脚本 |
+| `tools\` | 部署、界面操作、联调脚本、同步交接 |
 | `docs\` | 需求与决策、调研 |
-| `logs\` | 运行日志（不进 git） |
-| `_research\` | 官网文档快照、截图 |
-| `_downloads\` | 安装包（不进 git） |
+| `data\` | 运行数据：台账、设置、流水、账号（不进 git） |
+| `.py312\` | 给无限易用的 Python 3.12（不进 git） |
+| `_research\`、`_downloads\`、`_shots\`、`logs\` | 文档快照、安装包、截图、探针日志 |
 
 ## 命令
 
-- 离线自测：`.venv/Scripts/python.exe -X utf8 tests/test_probe_offline.py`
+- 离线自测（三个都要过）：
+  `.venv/Scripts/python.exe -X utf8 tests/test_ledger.py`
+  `.venv/Scripts/python.exe -X utf8 tests/test_mirror_offline.py`
+  `.venv/Scripts/python.exe -X utf8 tests/test_probe_offline.py`
 - 部署策略到无限易模拟版：`bash tools/deploy.sh`
-- 虚拟环境：`uv venv --python 3.12 .venv`，再 `uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt`
+- 在无限易界面上重载并重启 mirror1：`bash tools/reload_mirror.sh`（会接管鼠标键盘几秒）
+- 模拟盘联调（需要 hand1 实例在运行）：`python -X utf8 tools/scenario.py`
+- 看跟单流水和台账摘要：`python -X utf8 tools/report.py [HH:MM:SS]`
+- 界面操作：`python -X utf8 tools/gui.py wins|shot|click|dclick|type|key|wheel`；截图太大时用 `tools/crop.py` 裁剪后再看
+- 开发环境：`uv venv --python 3.12 .venv`，再 `uv pip install --python .venv/Scripts/python.exe -r requirements-pythongo.txt`
 
 ## 技术备忘
 
 - 策略文件名必须和里面的类名一致；无限易要求 Python 3.12 及以上。
-- 无限易安装目录：`%APPDATA%\InfiniTrader_SimulationX64\`，自己的策略放 `pyStrategy\self_strategy\`。
+- 无限易安装目录：`%APPDATA%\InfiniTrader_SimulationX64\`，自己的策略放 `pyStrategy\self_strategy\`；启动程序是 `C:\Program Files\InfiniTrader_SimulationX64utoupdate.exe`。
+- 无限易是自绘界面，无障碍接口读不到控件，只能用 `tools/gui.py` 按坐标点。各窗口的坐标见 `tools/reload_mirror.sh`。
+- 策略只收得到自己下的单的回报；别的账号的成交只能靠读持仓发现。
+- 运行中不能改界面参数；重载策略会删除实例；`on_start` 返回前收不到行情。
+- 改了 `mirror\` 里的代码也要在无限易里「重载」FmMirror 才生效（策略文件开头会重新加载这几个模块）。
 - 下载无限易安装包要带 `Referer: https://infinitrader.quantdo.com.cn/...` 并且不走代理（`curl --noproxy '*'`），否则 403。
 - 本机 Git Bash 没有 `rg`、`strings`；用 `grep` 和 Python。
 - 单条 shell 命令超过约 9 KB 会被截断，长文件用写文件工具，不要用 heredoc。
+- 截图和读图不能放在同一批并行调用里，图还没存好就会读失败。
+- 测试和代码里不写真实账号（模拟账号就是手机号），真实账号只放 `dataccounts.json`。
