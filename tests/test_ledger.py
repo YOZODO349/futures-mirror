@@ -166,6 +166,50 @@ def test_close_before_open_filled() -> None:
     assert ledger.anchors[0].status == "已平"
 
 
+def test_chase() -> None:
+    ledger = Ledger()
+    actions = ledger.on_target_event(event(T1, "open", 2), multiple=2)
+    ledger.on_sent(actions[0].memo, 1, 4000, now=100.0)
+    leg = ledger.anchors[0].open_leg
+    #: 没到等待时间不追；到了撤单, 撤单回报前不重下
+    assert ledger.chase_due(102.9, wait=3, limit=2) == []
+    assert ledger.chase_due(103.0, wait=3, limit=2) == [CancelAction(1)]
+    assert ledger.chase_due(110.0, wait=3, limit=2) == []
+    #: 撤单前成交了 1 手, 撤掉 3 手 -> 剩下 3 手按对手价重下, 不算欠跟
+    ledger.on_fill("", 1, 4000, trade_id="a", order_id=1)
+    assert ledger.on_order("", 1, finished=False) == []
+    done, actions = ledger.on_cancel("", 1, 3)
+    assert not done and [(a.memo, a.volume, a.chase) for a in actions] == [("3893-001/O", 3, True)]
+    assert (leg.pending, leg.status, ledger.short_count) == (3, "部分成交", 0)
+    #: 追到次数上限就挂着等
+    ledger.on_sent(actions[0].memo, 2, 3999, now=200.0)
+    assert ledger.chase_due(203.0, wait=3, limit=2) == [CancelAction(2)]
+    _, actions = ledger.on_cancel("", 2, 3)
+    ledger.on_sent(actions[0].memo, 3, 3998, now=300.0)
+    assert ledger.chase_due(400.0, wait=3, limit=2) == [] and "挂着等" in leg.note
+    #: 上期所拆单：没登记过的报单编号由报单回报补登记
+    ledger.on_order(leg.memo, 4, finished=False, now=300.0)
+    assert leg.live.keys() == {"3", "4"}
+
+    #: 追价撤单途中目标全平了：撤单回来后开仓腿不再重下, 已成交的 1 手平掉
+    ledger = Ledger()
+    actions = ledger.on_target_event(event(T1, "open", 1), multiple=2)
+    ledger.on_sent(actions[0].memo, 7, 4000, now=0.0)
+    ledger.on_fill("", 1, 4000, trade_id="b", order_id=7)
+    assert ledger.chase_due(5.0, wait=3, limit=5) == [CancelAction(7)]
+    actions = ledger.on_target_event(event(T1, "close", 1), multiple=2)
+    assert [(a.offset, a.volume) for a in actions] == [("close", 1)]
+    assert ledger.on_cancel("", 7, 1) == (False, [])
+    #: 追价撤单失败（刚好成交完）也不算欠跟
+    ledger = Ledger()
+    actions = ledger.on_target_event(event(T1, "open", 1), multiple=1)
+    ledger.on_sent(actions[0].memo, 9, 4000, now=0.0)
+    ledger.chase_due(5.0, wait=3, limit=5)
+    assert ledger.on_fail(order_id=9, note="撤单失败") == []
+    leg = ledger.anchors[0].open_leg
+    assert not leg.failed and not leg.chasing and leg.live.keys() == {"9"}
+
+
 def test_save_load_and_view() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "ledger.json")

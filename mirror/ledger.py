@@ -8,7 +8,7 @@
 
 import json
 import os
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from .watcher import TargetEvent
@@ -33,6 +33,8 @@ class OrderAction:
     offset: str
     """open 开仓, close 平仓"""
     volume: int
+    chase: bool = False
+    """追价单：按对手价下"""
 
 
 @dataclass
@@ -60,10 +62,18 @@ class Leg:
     order_ids: list[int] = field(default_factory=list)
     trade_ids: list[str] = field(default_factory=list)
     cancels: dict[str, int] = field(default_factory=dict)
+    chases: int = 0
+    """追价次数"""
+    chase_ids: list[int] = field(default_factory=list)
+    """为追价撤掉的单：撤掉的手数会重下, 不算欠跟"""
+    chasing: bool = False
+    """追价撤单已发出, 等撤单回报"""
+    live: dict[str, float] = field(default_factory=dict)
+    """还挂在柜台上的单：报单编号 -> 发出时间"""
 
     @property
     def cancelled(self) -> int:
-        return sum(self.cancels.values())
+        return sum(v for k, v in self.cancels.items() if int(k) not in self.chase_ids)
 
     @property
     def pending(self) -> int:
@@ -220,7 +230,8 @@ class Ledger(object):
 
             if anchor.target_left == 0 and anchor.open_leg.pending:
                 #: 目标已全平, 主账号开仓单还没成交完, 撤掉剩下的
-                actions += [CancelAction(order_id) for order_id in anchor.open_leg.order_ids]
+                leg = anchor.open_leg
+                actions += [CancelAction(int(i)) for i in leg.live or leg.order_ids if not leg.chasing]
 
             leg = self._add_leg(anchor, "close", want, take, event.time)
             if want == 0:
@@ -240,7 +251,8 @@ class Ledger(object):
             memo = self._orders.get(order_id, "")
         return self._legs.get(str(memo))
 
-    def on_sent(self, memo: str, order_id: int | None, price: float = 0.0, note: str = "") -> None:
+    def on_sent(self, memo: str, order_id: int | None, price: float = 0.0, note: str = "",
+                now: float = 0.0) -> None:
         found = self.find(memo)
         if not found:
             return
@@ -250,8 +262,26 @@ class Ledger(object):
             leg.failed = True
             leg.note = note or "报单没发出去"
             return
-        leg.order_ids.append(order_id)
+        if order_id not in leg.order_ids:
+            leg.order_ids.append(order_id)
+            if leg.pending:
+                leg.live[str(order_id)] = now
         self._orders[order_id] = memo
+
+    def on_order(self, memo: str, order_id: int, finished: bool, now: float = 0.0) -> list[OrderAction]:
+        """报单状态变化。上期所平今平昨会拆成两张单, 没登记过的报单编号在这里补登记"""
+        found = self.find(memo, order_id)
+        if not found:
+            return []
+        anchor, leg = found
+        if order_id not in leg.order_ids:
+            leg.order_ids.append(order_id)
+            self._orders[order_id] = leg.memo
+            if not finished:
+                leg.live[str(order_id)] = now
+        if finished:
+            leg.live.pop(str(order_id), None)
+        return self._settle_chase(anchor, leg)
 
     def on_fill(self, memo: str, volume: int, price: float, trade_id: str = "",
                 order_id: int | None = None) -> list[OrderAction]:
@@ -265,26 +295,72 @@ class Ledger(object):
             leg.trade_ids.append(trade_id)
         leg.filled += volume
         leg.amount += volume * price
+        if leg.filled >= leg.want:
+            leg.live.clear()
+            leg.chasing = False
         return self._sweep(anchor) if leg.kind == "open" else []
 
-    def on_cancel(self, memo: str, order_id: int, cancel_volume: int) -> bool:
-        """报单被撤。不自动重发, 只标成欠跟, 免得被拒的单反复重发。返回是否是新记录"""
+    def on_cancel(self, memo: str, order_id: int, cancel_volume: int) -> tuple[bool, list[OrderAction]]:
+        """报单被撤。追价撤的单把剩下的按对手价重下；别的撤单（人工撤、柜台撤）不重发, 只标欠跟。
+        返回（是不是别的撤单的新记录, 要重下的单）"""
         found = self.find(memo, order_id)
         if not found or cancel_volume <= 0 or found[1].cancels.get(str(order_id)) == cancel_volume:
-            return False
-        leg = found[1]
+            return False, []
+        anchor, leg = found
         leg.cancels[str(order_id)] = cancel_volume
+        leg.live.pop(str(order_id), None)
+        if order_id in leg.chase_ids:
+            return False, self._settle_chase(anchor, leg)
         leg.note = leg.note or "报单被撤"
-        return True
+        return True, []
 
-    def on_fail(self, memo: str = "", order_id: int | None = None, note: str = "") -> None:
+    def on_fail(self, memo: str = "", order_id: int | None = None, note: str = "") -> list[OrderAction]:
         found = self.find(memo, order_id)
         if not found:
-            return
-        leg = found[1]
+            return []
+        anchor, leg = found
+        if order_id in leg.chase_ids and leg.chasing:
+            #: 追价撤单失败（多半是刚好成交完了）, 不算欠跟。原单可能还挂着, 不重下, 下一轮再追
+            leg.chasing = False
+            return []
         if leg.filled < leg.want:
             leg.failed = True
             leg.note = note or leg.note
+        return []
+
+    def _gone(self, anchor: Anchor, leg: Leg) -> bool:
+        """不用再跟的腿：目标已全平, 开仓腿剩下的不要了"""
+        return leg.kind == "open" and anchor.target_left == 0
+
+    def chase_due(self, now: float, wait: float, limit: int) -> list[CancelAction]:
+        """挂出去超过 wait 秒没成交完的单撤掉, 等撤单回报后把剩下的按对手价重下"""
+        actions: list[CancelAction] = []
+        if wait <= 0 or limit <= 0:
+            return actions
+        for anchor in self.anchors:
+            for leg in anchor.legs:
+                if leg.chasing or not leg.live or not leg.pending or self._gone(anchor, leg):
+                    continue
+                if now - max(leg.live.values()) < wait:
+                    continue
+                if leg.chases >= limit:
+                    leg.note = f"追价 {leg.chases} 次仍没成交完, 挂着等"
+                    continue
+                leg.chases += 1
+                leg.chasing = True
+                leg.note = f"挂 {wait:g} 秒没成交完, 第 {leg.chases} 次追价"
+                ids = [int(k) for k in leg.live]
+                leg.chase_ids += [i for i in ids if i not in leg.chase_ids]
+                actions += [CancelAction(i) for i in ids]
+        return actions
+
+    def _settle_chase(self, anchor: Anchor, leg: Leg) -> list[OrderAction]:
+        if not leg.chasing or leg.live:
+            return []
+        leg.chasing = False
+        if leg.failed or not leg.pending or self._gone(anchor, leg):
+            return []
+        return [replace(self._order(anchor, leg), volume=leg.pending, chase=True)]
 
     def retry_unsent(self, limit: int = 30) -> list[OrderAction]:
         """平仓单根本没发出去的（比如当时没有行情）再发一次。已经到过柜台又被拒的不重发"""
@@ -346,7 +422,8 @@ class Ledger(object):
         self.unanchored = data.get("unanchored", [])
         self.anchors = []
         for raw in data.get("anchors", []):
-            legs = [Leg(**leg) for leg in raw.pop("legs")]
+            #: 重启后上一次挂着的单不再追价（报单编号只在当次登录有效）
+            legs = [Leg(**{**leg, "live": {}, "chasing": False}) for leg in raw.pop("legs")]
             anchor = Anchor(**raw, legs=legs)
             self.anchors.append(anchor)
             for leg in legs:

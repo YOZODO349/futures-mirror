@@ -15,7 +15,7 @@ os.environ["FM_HOME"] = ROOT
 sys.path[:0] = [PYSTRATEGY, os.path.join(ROOT, "strategy")]
 
 from pythongo import infini  # noqa: E402
-from pythongo.classdef import TickData, TradeData  # noqa: E402
+from pythongo.classdef import OrderData, TickData, TradeData  # noqa: E402
 
 MASTER, T1, T2 = "90000001816", "90000003893", "90000001296"
 SIDE = {"long": "多", "short": "空"}
@@ -29,6 +29,8 @@ class FakeBroker(object):
         self.orders: list[dict] = []
         self.strategy = None
         self.reject = False
+        self.hold = False
+        """挂着不成交, 等撤单"""
 
     def rows(self, investor: str, simple: bool = False) -> list[dict]:
         return [
@@ -45,11 +47,26 @@ class FakeBroker(object):
         p["closed"] += closed
         assert p["position"] >= 0
 
+    def cancel_order(self, order_id: int) -> int:
+        order = self.orders[order_id - 1]
+        self.strategy.on_order(OrderData({
+            "Exchange": order["exchange"], "InstrumentID": order["instrument_id"], "OrderID": order_id,
+            "Memo": order["memo"], "TotalVolume": order["volume"], "Status": "已撤销",
+            "CancelVolume": order["volume"],
+        }))
+        return 0
+
     def send_order(self, **order) -> int:
         order_id = len(self.orders) + 1
         self.orders.append({**order, "order_id": order_id})
         if self.reject:
             return -1
+        if self.hold:
+            self.strategy.on_order(OrderData({
+                "Exchange": order["exchange"], "InstrumentID": order["instrument_id"], "OrderID": order_id,
+                "Memo": order["memo"], "TotalVolume": order["volume"], "Status": "未成交",
+            }))
+            return order_id
         buys, opens = order["direction"] == "0", order["offset"] == "0"
         side = "long" if buys == opens else "short"
         self.trade(order["investor"], order["instrument_id"], side,
@@ -84,7 +101,7 @@ def sub_market_data(strategy_obj, exchange: str, instrument_id: str) -> None:
 infini.sub_market_data = sub_market_data
 infini.unsub_market_data = lambda strategy_obj, exchange, instrument_id: subscribed.remove(instrument_id)
 infini.send_order = broker.send_order
-infini.cancel_order = lambda order_id: 0
+infini.cancel_order = broker.cancel_order
 infini.write_log = lambda msg: outputs.append(str(msg))
 infini.update_state = lambda strategy_id, data: None
 infini.update_param = lambda strategy_id, data: None
@@ -120,15 +137,15 @@ def test_mirror() -> None:
         wait()
         assert broker.orders == []
 
-        #: 目标 1 买开 1 手 -> 主账号卖开 2 手（买一价让 5 跳）, 备注带锚定号
+        #: 目标 1 买开 1 手 -> 主账号卖开 2 手（排队价：卖一价）, 备注带锚定号
         broker.trade(T1, "IF2612", "long", opened=1)
         wait()
-        assert last_orders(1) == [(MASTER, "1", "0", 2, 3998.8, "3893-001/O")]
+        assert last_orders(1) == [(MASTER, "1", "0", 2, 4000.0, "3893-001/O")]
 
-        #: 目标 2 卖开 2 手 -> 主账号买开 4 手（卖一价让 5 跳）
+        #: 目标 2 卖开 2 手 -> 主账号买开 4 手（排队价：买一价）
         broker.trade(T2, "IF2612", "short", opened=2)
         wait()
-        assert last_orders(1) == [(MASTER, "0", "0", 4, 4001.0, "1296-001/O")]
+        assert last_orders(1) == [(MASTER, "0", "0", 4, 3999.8, "1296-001/O")]
 
         #: 运行中把倍数改成 3：新开仓按 3 倍, 旧锚定平仓仍按原来的手数
         with open(settings, "w", encoding="utf-8") as f:
@@ -143,18 +160,18 @@ def test_mirror() -> None:
         assert strategy._multiple == 2 and any("设置有误" in line for line in outputs)
         broker.trade(T1, "IF2612", "long", opened=1)
         wait()
-        assert last_orders(1) == [(MASTER, "1", "0", 3, 3998.8, "3893-002/O")]
+        assert last_orders(1) == [(MASTER, "1", "0", 3, 4000.0, "3893-002/O")]
 
         #: 目标 1 卖平 2 手：先开先平, 001 平 2 手、002 平 3 手；主账号买平（平空）
         broker.trade(T1, "IF2612", "long", closed=2)
         wait()
-        assert last_orders(2) == [(MASTER, "0", "1", 2, 4001.0, "3893-001/C1"),
-                                  (MASTER, "0", "1", 3, 4001.0, "3893-002/C1")]
+        assert last_orders(2) == [(MASTER, "0", "1", 2, 3999.8, "3893-001/C1"),
+                                  (MASTER, "0", "1", 3, 3999.8, "3893-002/C1")]
 
         #: 目标 2 买平 1 手 -> 主账号卖平 2 手（平多）
         broker.trade(T2, "IF2612", "short", closed=1)
         wait()
-        assert last_orders(1) == [(MASTER, "1", "1", 2, 3998.8, "1296-001/C1")]
+        assert last_orders(1) == [(MASTER, "1", "1", 2, 4000.0, "1296-001/C1")]
 
         #: 目标 1 平掉启动前就有的仓 -> 不下单
         count = len(broker.orders)
@@ -202,7 +219,7 @@ def test_mirror() -> None:
         again.on_start()
         wait()
         assert len(again.ledger.anchors) == 4 and len(broker.orders) == count + 1
-        assert last_orders(1) == [(MASTER, "1", "1", 2, 3998.8, "1296-001/C2")]
+        assert last_orders(1) == [(MASTER, "1", "1", 2, 4000.0, "1296-001/C2")]
         assert again.ledger.master_position() == {}
         broker.trade(T1, "IF2612", "long", opened=1)
         wait()
@@ -217,6 +234,25 @@ def test_mirror() -> None:
         time.sleep(1.3)
         leg = again.ledger.anchors[-1].close_legs[0]
         assert (leg.status, leg.retries >= 1, again.ledger.anchors[-1].status) == ("全部成交", True, "已平")
+
+        #: 排队价挂 1 秒没成交 -> 撤单, 剩下的按对手价（卖 = 买一价 - 超价 1 跳）重下, 不算欠跟
+        with open(os.path.join(tmp, "设置.json"), "w", encoding="utf-8") as f:
+            json.dump({"倍数": 2, "追价等待秒数": 1, "最多追价次数": 2, "超价跳数": 1}, f, ensure_ascii=False)
+        time.sleep(0.5)
+        broker.hold = True
+        count = len(broker.orders)
+        broker.trade(T1, "IF2612", "long", opened=1)
+        wait()
+        assert last_orders(1) == [(MASTER, "1", "0", 2, 4000.0, "3893-004/O")]
+        time.sleep(1.3)
+        assert last_orders(1) == [(MASTER, "1", "0", 2, 3999.6, "3893-004/O")]
+        broker.hold = False
+        time.sleep(1.3)
+        assert last_orders(1) == [(MASTER, "1", "0", 2, 3999.6, "3893-004/O")] and len(broker.orders) == count + 3
+        leg = again.ledger.anchors[-1].open_leg
+        assert (leg.status, leg.chases, leg.avg_price, again.ledger.short_count) == ("全部成交", 2, 3999.6, 1), leg
+        assert any("[追价]" in line for line in outputs)
+        broker.trade(T1, "IF2612", "long", closed=1)
         time.sleep(1.2)
         again.on_stop()
         assert again._mismatch == [] and subscribed == []

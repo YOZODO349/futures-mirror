@@ -7,10 +7,11 @@ FmMirror —— 期货反向跟单（MVP）
 怎么知道目标账号成交了：无限易不会把别的账号的成交通知给策略（探针实测）,
 所以每隔 poll_ms 毫秒读一次目标账号的持仓, 比较持仓量和今开仓量的变化。
 
-下单价：对手价再让几跳（买 = 卖一价 + 几跳, 卖 = 买一价 - 几跳）, 不超过涨跌停价。
-不直接用涨跌停价, 因为模拟盘实测：手数超过盘口挂单量时, 多出来的部分会按涨跌停价成交。
+下单价（用户 11-30 定）：先挂排队价（卖 = 卖一价, 买 = 买一价）；挂「追价等待秒数」还没成交完,
+撤掉剩下的, 按对手价（买 = 卖一价 + 超价跳数, 卖 = 买一价 - 超价跳数）重下, 最多追「最多追价次数」次。
+不超过涨跌停价。不直接用涨跌停价, 因为模拟盘实测：手数超过盘口挂单量时, 多出来的部分会按涨跌停价成交。
 
-倍数 N、超价跳数：写在台账目录的「设置.json」里, 运行中随时改, 存盘后 1 秒内生效
+倍数 N、下单价、追价：写在台账目录的「设置.json」里, 运行中随时改, 存盘后 1 秒内生效
 （无限易不允许运行中改界面参数）。
 """
 
@@ -98,7 +99,10 @@ class FmMirror(BaseStrategy):
         self._multiple_by_target: dict[str, float] = {}
         self._settings_stamp = 0.0
         self._watch_saved = ""
-        self._slip_ticks = 5
+        self._slip_ticks = 0
+        self._first_price = "排队价"
+        self._chase_wait = 3.0
+        self._chase_limit = 5
         self._presubscribe: list[str] = []
         self._quotes: dict[str, tuple[float, float]] = {}
         self._restored: set[str] = set()
@@ -271,8 +275,8 @@ class FmMirror(BaseStrategy):
             self._subscribed[instrument] = exchange
             infini.sub_market_data(strategy_obj=self, exchange=exchange, instrument_id=instrument)
 
-    def _price(self, exchange: str, instrument: str, direction: str) -> float:
-        """对手价让几跳, 不超过涨跌停价。没有行情时返回 0"""
+    def _price(self, exchange: str, instrument: str, direction: str, chase: bool = False) -> float:
+        """排队价, 或对手价让几跳（追价时）, 不超过涨跌停价。没有行情时返回 0"""
         if instrument not in self._quotes:
             #: 第一次遇到的合约：现订阅, 最多等 1 秒行情
             self._subscribe(exchange, instrument)
@@ -287,6 +291,10 @@ class FmMirror(BaseStrategy):
         step, upper, lower = data.price_tick, data.upper_limit_price, data.lower_limit_price
         if not step:
             return 0.0
+
+        queue = bid if direction == "buy" else ask
+        if not chase and self._first_price == "排队价" and 0 < queue < 1e12:
+            return queue
 
         counter = ask if direction == "buy" else bid
         if not 0 < counter < 1e12:
@@ -306,7 +314,7 @@ class FmMirror(BaseStrategy):
                 continue
 
             exchange = self._exchange(action)
-            price = self._price(exchange, action.instrument, action.direction) if exchange else 0.0
+            price = self._price(exchange, action.instrument, action.direction, action.chase) if exchange else 0.0
 
             order_id, note = None, ""
             if not price:
@@ -320,8 +328,11 @@ class FmMirror(BaseStrategy):
                 )
 
             with self._lock:
-                self.ledger.on_sent(action.memo, order_id, price or 0.0, note)
-            self._note("sent", {"memo": action.memo, "order_id": order_id, "price": price, "note": note})
+                self.ledger.on_sent(action.memo, order_id, price or 0.0, note, time.time())
+            self._note("sent", {"memo": action.memo, "order_id": order_id, "price": price, "note": note,
+                                "chase": action.chase})
+            if action.chase:
+                self.output(f"[追价] {action.memo} 剩 {action.volume} 手按对手价 {price} 重下")
             if order_id is None or order_id < 0:
                 self.output(f"[欠跟] {action.memo} 报单没发出去 {note}")
 
@@ -343,13 +354,19 @@ class FmMirror(BaseStrategy):
         if order.cancel_volume <= 0:
             return
         with self._lock:
-            if not self.ledger.on_cancel(order.memo, order.order_id, order.cancel_volume):
-                return
-        self._dirty = True
-        self._note("cancel", repr(order))
-        self.output(f"[欠跟] {order.memo} 被撤 {order.cancel_volume} 手")
+            short, actions = self.ledger.on_cancel(order.memo, order.order_id, order.cancel_volume)
+        if short or actions:
+            self._dirty = True
+            self._note("cancel", repr(order))
+        if short:
+            self.output(f"[欠跟] {order.memo} 被撤 {order.cancel_volume} 手")
+        self._execute(actions)
 
     def on_order(self, order: OrderData) -> None:
+        finished = order.status in ("全部成交", "已撤销", "部成部撤")
+        with self._lock:
+            actions = self.ledger.on_order(order.memo, order.order_id, finished, time.time())
+        self._execute(actions)
         self._on_cancelled(order)
 
     def on_cancel(self, order: CancelOrderData) -> None:
@@ -362,8 +379,10 @@ class FmMirror(BaseStrategy):
         order_id = error.get("orderID")
         if order_id not in (None, ""):
             with self._lock:
-                self.ledger.on_fail(order_id=int(order_id), note=f"{error.get('errCode')} {error.get('errMsg')}")
+                actions = self.ledger.on_fail(order_id=int(order_id),
+                                              note=f"{error.get('errCode')} {error.get('errMsg')}")
             self._dirty = True
+            self._execute(actions)
 
     # ---------- 设置、存盘、台账网页、对账 ----------
 
@@ -372,7 +391,8 @@ class FmMirror(BaseStrategy):
         path = os.path.join(self.params_map.data_dir, "设置.json")
         if not os.path.exists(path):
             with open(path, "w", encoding="utf-8") as f:
-                json.dump({"倍数": 1, "各目标账号单独倍数": {}, "超价跳数": 5, "预先订阅合约": []},
+                json.dump({"倍数": 1, "各目标账号单独倍数": {}, "首次下单价": "排队价", "追价等待秒数": 3,
+                           "最多追价次数": 5, "超价跳数": 0, "预先订阅合约": []},
                           f, ensure_ascii=False, indent=1)
         stamp = os.path.getmtime(path)
         if stamp == self._settings_stamp:
@@ -383,20 +403,31 @@ class FmMirror(BaseStrategy):
                 data = json.load(f)
             multiple = float(data["倍数"])
             by_target = {str(k): float(v) for k, v in (data.get("各目标账号单独倍数") or {}).items()}
-            slip = int(data.get("超价跳数", 5))
+            slip = int(data.get("超价跳数", 0))
+            first = str(data.get("首次下单价", "排队价"))
+            wait = float(data.get("追价等待秒数", 3))
+            limit = int(data.get("最多追价次数", 5))
             presubscribe = [str(name) for name in data.get("预先订阅合约") or []]
             if multiple <= 0 or any(v <= 0 for v in by_target.values()):
                 raise ValueError("倍数必须大于 0")
-            if slip < 0 or any("." not in name for name in presubscribe):
-                raise ValueError("超价跳数不能为负; 预先订阅合约要写成 交易所.合约, 如 CFFEX.IF2612")
+            if first not in ("排队价", "对手价"):
+                raise ValueError("首次下单价只能写 排队价 或 对手价")
+            if slip < 0 or wait < 0 or limit < 0:
+                raise ValueError("超价跳数、追价等待秒数、最多追价次数不能为负")
+            if any("." not in name for name in presubscribe):
+                raise ValueError("预先订阅合约要写成 交易所.合约, 如 CFFEX.IF2612")
         except Exception as e:
             self.output(f"[设置有误, 仍用原来的设置] {e}")
             return
-        if (multiple, by_target, slip) != (self._multiple, self._multiple_by_target, self._slip_ticks):
-            self._multiple, self._multiple_by_target, self._slip_ticks = multiple, by_target, slip
+        values = (multiple, by_target, slip, first, wait, limit)
+        if values != (self._multiple, self._multiple_by_target, self._slip_ticks, self._first_price,
+                      self._chase_wait, self._chase_limit):
+            (self._multiple, self._multiple_by_target, self._slip_ticks, self._first_price,
+             self._chase_wait, self._chase_limit) = values
             self._dirty = True
             self._note("settings", data)
-            self.output(f"[设置] 倍数 {multiple:g}, 超价 {slip} 跳"
+            chase = f"挂 {wait:g} 秒没成交按对手价追, 最多 {limit} 次" if wait and limit else "不追价"
+            self.output(f"[设置] 倍数 {multiple:g}, 先挂{first}, {chase}, 对手价超 {slip} 跳"
                         + (f", 单独倍数: {by_target}" if by_target else ""))
         self._presubscribe = presubscribe
         if self.trading:
@@ -476,6 +507,12 @@ class FmMirror(BaseStrategy):
             try:
                 rounds += 1
                 self._load_settings()
+                with self._lock:
+                    cancels = self.ledger.chase_due(time.time(), self._chase_wait, self._chase_limit)
+                if cancels:
+                    self._dirty = True
+                    self._note("chase", [action.order_id for action in cancels])
+                    self._execute(cancels)
                 if rounds % 5 == 0:
                     with self._lock:
                         retries = self.ledger.retry_unsent()
