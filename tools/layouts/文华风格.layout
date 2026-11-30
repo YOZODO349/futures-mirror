@@ -36,7 +36,7 @@
 "/>
         </Page>
         <Page DockPos="2110,560,2560,1305" DockParentPos="2110,0,2560,1305" DockHorizontal="0" DockContainer="0" DockChildNo="1" DockSplitterType="-1" DockCurrentTab="0">
-            <DockWindow id="2103" SetInfo="{&quot;ExchangeID&quot;:&quot;CZCE&quot;,&quot;InstrumentID&quot;:&quot;CF701&quot;}"/>
+            <DockWindow id="2103" SetInfo="{&quot;ExchangeID&quot;:&quot;CFFEX&quot;,&quot;InstrumentID&quot;:&quot;IF2612&quot;}"/>
         </Page>
     </PageContainer>
     <NormalWindowContainer/>
