@@ -65,3 +65,5 @@
 - PythonGO 窗口会开在副屏（1384x990），`reload_mirror.sh` 的坐标只对主窗口所在屏上的 923x660 有效：先 `SetWindowPos` 挪到 (-2000,400)，并且实例表里只勾 mirror1。
 - 文华对照环境：文华 wh6 模拟版 6.8.964 装在 `C:\wh6模拟版`（安装包 `_downloads\mytrader_whmn_6.8.964.exe`，官网 `wh6.wenhua.com.cn`，版本号从 `/api/DownloadApi/GetAppUpdateList` 拿）。安装包和主程序默认要管理员权限，普通权限点不动它的窗口；用 `__COMPAT_LAYER=RunAsInvoker cmd //c start "" mytrader_wh.exe` 启动就能操作。文华要求本机是北京时区，否则不让进（12-01 已按用户要求 `tzutil /s "China Standard Time"`，原来是 Mountain Standard Time）。行情不用登录，下单大窗口要文华模拟账号（官网用手机号注册会员）。参考截图在 `_shots\wh6\`。
 - 版面生成脚本 `tools\layouts\mk_wenhua_layout.py <dat 目录>`（树状描述，改比例或换窗口改 `tree`）。实时回报 2104 的 `OrderTab` 是绝对序号（0 全部、1 未成交、3 成交明细），`tabManager` 可以隐藏子标签，所以同一个窗口能开三份分别当委托 / 成交 / 挂单。加载版面会关掉浮动窗口（PythonGO 窗口也关），策略照常运行。
+- 表格列：存在 `%APPDATA%\<安装名>\<登录账号>\dat\GridEx.xml`（表名 gridposition 持仓、gridorder 委托 / 挂单共用、gridtrade 成交、gridfuture 报价）。一张表要先在界面上右键「栏位设置」随便勾一次才会写进文件；之后用 `tools\layouts\grid_cols.py` 改文件里的顺序和显隐，再「加载版面」就生效，不用重启。改前备份 `tools\layouts\GridEx-改前.xml`。加载版面后第一下点击只是给窗口焦点，要点第二下才切标签。
+- 文华模拟账号是用户的会员号（尾号 3893，和无限易目标账号同一个手机号），密码不落盘；账户权益是 0（没兑换虚拟资金），只能看界面不能下单。
