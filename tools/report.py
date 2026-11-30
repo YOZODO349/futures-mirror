@@ -26,6 +26,6 @@ for path in sorted(glob.glob("data/mirror_*.jsonl"))[-1:]:
 ledger = json.load(open("data/ledger.json", encoding="utf-8"))
 print("\n锚定号      目标账号     合约    目标方向 目标开/剩  倍数  主账号各腿(成交/应成@均价)")
 for a in ledger["anchors"]:
-    legs = "  ".join(f"{l['memo'].split('/')[1]}:{l['filled']}/{l['want']}@{(l['amount'] / l['filled'] if l['filled'] else 0):.1f}" + ("!" if l["failed"] or l["cancels"] else "") for l in a["legs"])
+    legs = "  ".join(f"{l['memo'].split('/')[1]}:{l['filled']}/{l['want']}@{(l['amount'] / l['filled'] if l['filled'] else 0):.1f}" + ("!" if l["failed"] or any(int(k) not in l.get("chase_ids", []) for k in l["cancels"]) else "") for l in a["legs"])
     print(f"{a['id']:<11} {a['target']}  {a['instrument']:<7} {a['target_side']:<6}  {a['target_open']}/{a['target_left']}      {a['multiple']:g}    {legs}")
 print("未锚定平仓:", [(u["investor"], u["instrument"], u["side"], u["volume"]) for u in ledger["unanchored"]])

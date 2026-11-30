@@ -350,11 +350,11 @@ class FmMirror(BaseStrategy):
         if actions:
             self._execute(actions)
 
-    def _on_cancelled(self, order: OrderData | CancelOrderData) -> None:
+    def _on_cancelled(self, order: OrderData | CancelOrderData, finished: bool) -> None:
         if order.cancel_volume <= 0:
             return
         with self._lock:
-            short, actions = self.ledger.on_cancel(order.memo, order.order_id, order.cancel_volume)
+            short, actions = self.ledger.on_cancel(order.memo, order.order_id, order.cancel_volume, finished)
         if short or actions:
             self._dirty = True
             self._note("cancel", repr(order))
@@ -363,14 +363,23 @@ class FmMirror(BaseStrategy):
         self._execute(actions)
 
     def on_order(self, order: OrderData) -> None:
-        finished = order.status in ("全部成交", "已撤销", "部成部撤")
+        #: 只认「彻底结束」：状态是终态, 或撤掉的加成交的已经等于报单手数。
+        #: 模拟盘实测撤单回报可能是「部分撤单还在队列中」, 这时原单还没结束, 不能急着重下
+        finished = order.status in ("全部成交", "已撤销", "部成部撤") or (
+            order.total_volume > 0 and order.cancel_volume + order.traded_volume >= order.total_volume)
         with self._lock:
+            tracked = self.ledger.find(order.memo, order.order_id) is not None
             actions = self.ledger.on_order(order.memo, order.order_id, finished, time.time())
+        if tracked:
+            self._note("order", {"memo": order.memo, "order_id": order.order_id, "status": order.status,
+                                 "total": order.total_volume, "traded": order.traded_volume,
+                                 "cancel": order.cancel_volume})
         self._execute(actions)
-        self._on_cancelled(order)
+        self._on_cancelled(order, finished)
 
     def on_cancel(self, order: CancelOrderData) -> None:
-        self._on_cancelled(order)
+        #: 撤单推送里没有报单状态, 只记撤单手数；原单结束与否以 on_order 为准
+        self._on_cancelled(order, finished=False)
 
     def on_error(self, error: dict[str, str]) -> None:
         #: 不调用父类：父类一出错就停止报单, 跟单会因此漏掉后面的平仓。这里只记欠跟, 不自动重发

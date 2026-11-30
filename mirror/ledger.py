@@ -300,15 +300,19 @@ class Ledger(object):
             leg.chasing = False
         return self._sweep(anchor) if leg.kind == "open" else []
 
-    def on_cancel(self, memo: str, order_id: int, cancel_volume: int) -> tuple[bool, list[OrderAction]]:
-        """报单被撤。追价撤的单把剩下的按对手价重下；别的撤单（人工撤、柜台撤）不重发, 只标欠跟。
-        返回（是不是别的撤单的新记录, 要重下的单）"""
+    def on_cancel(self, memo: str, order_id: int, cancel_volume: int,
+                  finished: bool = True) -> tuple[bool, list[OrderAction]]:
+        """报单被撤。追价撤的单等它彻底结束后把剩下的按对手价重下；别的撤单（人工撤、柜台撤）不重发, 只标欠跟。
+        finished: 这张单已经彻底结束（不在队列里了）。返回（是不是别的撤单的新记录, 要重下的单）"""
         found = self.find(memo, order_id)
-        if not found or cancel_volume <= 0 or found[1].cancels.get(str(order_id)) == cancel_volume:
+        if not found or cancel_volume <= 0:
             return False, []
         anchor, leg = found
+        if finished:
+            leg.live.pop(str(order_id), None)
+        if leg.cancels.get(str(order_id)) == cancel_volume:
+            return False, self._settle_chase(anchor, leg) if order_id in leg.chase_ids else []
         leg.cancels[str(order_id)] = cancel_volume
-        leg.live.pop(str(order_id), None)
         if order_id in leg.chase_ids:
             return False, self._settle_chase(anchor, leg)
         leg.note = leg.note or "报单被撤"

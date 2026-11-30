@@ -178,6 +178,8 @@ def test_chase() -> None:
     #: 撤单前成交了 1 手, 撤掉 3 手 -> 剩下 3 手按对手价重下, 不算欠跟
     ledger.on_fill("", 1, 4000, trade_id="a", order_id=1)
     assert ledger.on_order("", 1, finished=False) == []
+    #: 撤单回报说「部分撤单还在队列中」：原单没结束, 先不重下
+    assert ledger.on_cancel("", 1, 3, finished=False) == (False, [])
     done, actions = ledger.on_cancel("", 1, 3)
     assert not done and [(a.memo, a.volume, a.chase) for a in actions] == [("3893-001/O", 3, True)]
     assert (leg.pending, leg.status, ledger.short_count) == (3, "部分成交", 0)
