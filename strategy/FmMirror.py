@@ -329,6 +329,7 @@ class FmMirror(BaseStrategy):
 
             with self._lock:
                 self.ledger.on_sent(action.memo, order_id, price or 0.0, note, time.time())
+                self._dirty = True
             self._note("sent", {"memo": action.memo, "order_id": order_id, "price": price, "note": note,
                                 "chase": action.chase})
             if action.chase:

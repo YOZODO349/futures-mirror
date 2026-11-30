@@ -367,15 +367,18 @@ class Ledger(object):
         return [replace(self._order(anchor, leg), volume=leg.pending, chase=True)]
 
     def retry_unsent(self, limit: int = 30) -> list[OrderAction]:
-        """平仓单根本没发出去的（比如当时没有行情）再发一次。已经到过柜台又被拒的不重发"""
+        """平仓单根本没发出去的（比如当时没有行情, 或追价撤单后冻结的仓位还没释放）再发一次。
+        已经到过柜台又被拒的不重发"""
         actions = []
         for anchor in self.anchors:
             for leg in anchor.close_legs:
-                if leg.failed and not leg.order_ids and leg.filled < leg.want and leg.retries < limit:
+                unsent = leg.failed and not leg.live and set(leg.order_ids) <= set(leg.chase_ids)
+                if unsent and leg.filled < leg.want and leg.retries < limit:
                     leg.retries += 1
                     leg.failed = False
                     leg.note = f"第 {leg.retries} 次重发"
-                    actions.append(self._order(anchor, leg))
+                    if leg.pending:
+                        actions.append(replace(self._order(anchor, leg), volume=leg.pending, chase=bool(leg.chase_ids)))
         return actions
 
     def _sweep(self, anchor: Anchor) -> list[OrderAction]:

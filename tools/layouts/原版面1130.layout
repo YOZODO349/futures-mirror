@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="GB2312"?>
+<!--User Layout File-->
+<Layout>
+    <PageContainer Width="3840" Height="1958" WindowLink="true">
+        <Page DockPos="0,0,2560,1305" DockParentPos="0,0,0,0" DockHorizontal="1" DockContainer="1" DockChildNo="-1" DockSplitterType="-1" DockCurrentTab="0"/>
+        <Page DockPos="0,0,1345,1305" DockParentPos="0,0,2560,1305" DockHorizontal="1" DockContainer="1" DockChildNo="0" DockSplitterType="1" DockCurrentTab="0"/>
+        <Page DockPos="0,0,117,1305" DockParentPos="0,0,1345,1305" DockHorizontal="0" DockContainer="0" DockChildNo="0" DockSplitterType="1" DockCurrentTab="0">
+            <DockWindow id="2101" SetInfo="{&quot;InvestorID&quot;:&quot;11-18928751816&quot;}"/>
+        </Page>
+        <Page DockPos="117,0,1341,1305" DockParentPos="0,0,1345,1305" DockHorizontal="0" DockContainer="1" DockChildNo="1" DockSplitterType="-1" DockCurrentTab="0"/>
+        <Page DockPos="117,0,1341,680" DockParentPos="117,0,1341,1305" DockHorizontal="1" DockContainer="1" DockChildNo="0" DockSplitterType="2" DockCurrentTab="0"/>
+        <Page DockPos="117,0,730,677" DockParentPos="117,0,1341,680" DockHorizontal="0" DockContainer="0" DockChildNo="0" DockSplitterType="1" DockCurrentTab="0">
+            <DockWindow id="3001" SetInfo="{&quot;BasePrice&quot;:0,&quot;HedgeFlag&quot;:0,&quot;HedgeFlagValue&quot;:49,&quot;OffsetFlag&quot;:0,&quot;OffsetFlagValue&quot;:57,&quot;PriceType&quot;:3,&quot;Thickness&quot;:10,&quot;Volume&quot;:1,&quot;exchangeID&quot;:&quot;CZCE&quot;,&quot;isComb&quot;:0,&quot;isFold&quot;:true,&quot;isLink&quot;:1,&quot;kLineMode&quot;:1,&quot;kLineType&quot;:0,&quot;orderAreaFold&quot;:false,&quot;posiType&quot;:0,&quot;stockID&quot;:&quot;CF701&quot;,&quot;techs&quot;:[{&quot;tech&quot;:&quot;VOLUME&quot;},{&quot;tech&quot;:&quot;MACD&quot;},{&quot;tech&quot;:&quot;MA&quot;}]}"/>
+        </Page>
+        <Page DockPos="731,0,1342,677" DockParentPos="117,0,1341,680" DockHorizontal="0" DockContainer="0" DockChildNo="1" DockSplitterType="-1" DockCurrentTab="0">
+            <DockWindow id="3001" SetInfo="{&quot;BasePrice&quot;:0,&quot;HedgeFlag&quot;:0,&quot;HedgeFlagValue&quot;:49,&quot;OffsetFlag&quot;:0,&quot;OffsetFlagValue&quot;:57,&quot;PriceType&quot;:3,&quot;Thickness&quot;:10,&quot;Volume&quot;:1,&quot;exchangeID&quot;:&quot;CZCE&quot;,&quot;isComb&quot;:0,&quot;isFold&quot;:true,&quot;isLink&quot;:1,&quot;kLineMode&quot;:1,&quot;kLineType&quot;:0,&quot;orderAreaFold&quot;:false,&quot;posiType&quot;:0,&quot;stockID&quot;:&quot;CF701&quot;,&quot;techs&quot;:[{&quot;tech&quot;:&quot;VOLUME&quot;},{&quot;tech&quot;:&quot;MACD&quot;},{&quot;tech&quot;:&quot;MA&quot;}]}"/>
+        </Page>
+        <Page DockPos="117,680,1341,1305" DockParentPos="117,0,1341,1305" DockHorizontal="1" DockContainer="0" DockChildNo="1" DockSplitterType="-1" DockCurrentTab="2">
+            <DockWindow id="2104" SetInfo="{&quot;NoAlgo&quot;:{&quot;Filter&quot;:[true,true,true,true,true,true,true,true,true],&quot;Switch&quot;:false},&quot;OrderTab&quot;:3,&quot;tabManager&quot;:{&quot;optallorder&quot;:true,&quot;optcancelorder&quot;:true,&quot;optexecorder&quot;:true,&quot;optfilledorder&quot;:true,&quot;optoffsetsetting&quot;:true,&quot;optoptionselfclose&quot;:true,&quot;optremainorder&quot;:true,&quot;opttrade&quot;:true,&quot;opttradesummary&quot;:true}}
+"/>
+            <DockWindow id="2107" SetInfo="{&quot;InfoAutoExport&quot;:false,&quot;InfoAutoExportPath&quot;:&quot;&quot;,&quot;bAutoSaveByOptionSpread&quot;:false,&quot;bAutoSaveByRolling&quot;:false,&quot;bAutoSaveBySpread&quot;:false,&quot;nTab&quot;:1,&quot;tabManager&quot;:{&quot;optallalgo&quot;:true,&quot;optoptionspread&quot;:true,&quot;optpythongo&quot;:true,&quot;optrolling&quot;:true,&quot;optservertrade&quot;:true,&quot;optsmartorder&quot;:true,&quot;optspread&quot;:true,&quot;optvxtrade&quot;:true}}
+"/>
+            <DockWindow id="2105" SetInfo="{&quot;AutoExport&quot;:null,&quot;CkbBuy&quot;:true,&quot;CkbFutures&quot;:true,&quot;CkbOption&quot;:true,&quot;CkbSell&quot;:true,&quot;TabPosition&quot;:0}
+"/>
+        </Page>
+        <Page DockPos="1345,0,2560,1305" DockParentPos="0,0,2560,1305" DockHorizontal="0" DockContainer="0" DockChildNo="1" DockSplitterType="-1" DockCurrentTab="0">
+            <DockWindow id="2003" SetInfo="{&quot;AllTraded&quot;:&quot;FALSE&quot;,&quot;BrokerID&quot;:&quot;0001&quot;,&quot;CurTick&quot;:5.0,&quot;ExchangeID&quot;:&quot;CZCE&quot;,&quot;FoldFlag&quot;:&quot;FALSE&quot;,&quot;GridParameter1&quot;:&quot;5&quot;,&quot;GridParameter2&quot;:&quot;5&quot;,&quot;GridParameter3&quot;:&quot;&quot;,&quot;GridParameter4&quot;:0,&quot;HedgeFlag&quot;:0,&quot;InstrumentID&quot;:&quot;CF701&quot;,&quot;InvestorID&quot;:&quot;18928751816&quot;,&quot;IsGridShow&quot;:&quot;TRUE&quot;,&quot;IsHotKey&quot;:&quot;FALSE&quot;,&quot;IsLink&quot;:&quot;TRUE&quot;,&quot;IsPriceCenter&quot;:&quot;FALSE&quot;,&quot;IsShowPurePosition&quot;:&quot;FALSE&quot;,&quot;IsStubShow&quot;:&quot;FALSE&quot;,&quot;IsSweepShow&quot;:&quot;FALSE&quot;,&quot;Memo&quot;:&quot;&quot;,&quot;OffsetFlag&quot;:3,&quot;PreOrder&quot;:&quot;FALSE&quot;,&quot;Reverse&quot;:&quot;FALSE&quot;,&quot;StubParameter1&quot;:&quot;3&quot;,&quot;StubParameter2&quot;:&quot;3&quot;,&quot;StubParameter3&quot;:&quot;3&quot;,&quot;SweepParameter1&quot;:&quot;3&quot;,&quot;SweepParameter2&quot;:&quot;3&quot;,&quot;SweepParameter3&quot;:&quot;0&quot;,&quot;TCondition&quot;:0,&quot;UpDownFoldFlag&quot;:&quot;TRUE&quot;,&quot;Volume&quot;:1}
+"/>
+        </Page>
+    </PageContainer>
+    <NormalWindowContainer>
+        <NormalWindow id="2102" WindowPos="0,325,1800,1075" IsMin="true" ShowCmd="2" PlacementFlags="0" SetInfo="{&quot;BasePrice&quot;:0,&quot;CustomSpreadText&quot;:&quot;&quot;,&quot;ExchangeText&quot;:&quot;&quot;,&quot;IndexTypeSel&quot;:0,&quot;InvestorText&quot;:&quot;11-18928751816&quot;,&quot;ProductText&quot;:&quot;&quot;,&quot;QuoteTab&quot;:5,&quot;WatchSel&quot;:0,&quot;WatchStockText&quot;:&quot;自选行情1&quot;,&quot;WatchText&quot;:&quot;自选行情1&quot;,&quot;tabManager&quot;:{&quot;optcustomspread&quot;:true,&quot;optfuture&quot;:true,&quot;optindex&quot;:true,&quot;optmain&quot;:true,&quot;optposition&quot;:true,&quot;optspot&quot;:true,&quot;optspread&quot;:true,&quot;optwatch&quot;:true}}
+"/>
+        <NormalWindow id="2102" WindowPos="483,1448,720,1548" IsMin="false" ShowCmd="1" PlacementFlags="0" SetInfo="{&quot;BasePrice&quot;:0,&quot;CustomSpreadText&quot;:&quot;&quot;,&quot;ExchangeText&quot;:&quot;&quot;,&quot;IndexTypeSel&quot;:0,&quot;InvestorText&quot;:&quot;11-18928751816&quot;,&quot;ProductText&quot;:&quot;&quot;,&quot;QuoteTab&quot;:5,&quot;WatchSel&quot;:0,&quot;WatchStockText&quot;:&quot;自选行情1&quot;,&quot;WatchText&quot;:&quot;自选行情1&quot;,&quot;tabManager&quot;:{&quot;optcustomspread&quot;:true,&quot;optfuture&quot;:true,&quot;optindex&quot;:true,&quot;optmain&quot;:true,&quot;optposition&quot;:true,&quot;optspot&quot;:true,&quot;optspread&quot;:true,&quot;optwatch&quot;:true}}
+"/>
+        <NormalWindow id="2105" WindowPos="0,325,1800,1075" IsMin="true" ShowCmd="2" PlacementFlags="0" SetInfo="{&quot;AutoExport&quot;:null,&quot;CkbBuy&quot;:true,&quot;CkbFutures&quot;:true,&quot;CkbOption&quot;:true,&quot;CkbSell&quot;:true,&quot;TabPosition&quot;:1}
+"/>
+    </NormalWindowContainer>
+    <UsedPageCintainerList/>
+</Layout>

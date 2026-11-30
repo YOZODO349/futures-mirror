@@ -211,6 +211,22 @@ def test_chase() -> None:
     leg = ledger.anchors[0].open_leg
     assert not leg.failed and not leg.chasing and leg.live.keys() == {"9"}
 
+    #: 追价重下的平仓单没发出去（撤单后冻结仓位还没释放）-> 每秒重发剩下的手数
+    ledger = Ledger()
+    actions = ledger.on_target_event(event(T1, "open", 1), multiple=2)
+    fill_all(ledger, actions)
+    actions = ledger.on_target_event(event(T1, "close", 1), multiple=2)
+    ledger.on_sent(actions[0].memo, 11, 4000, now=0.0)
+    ledger.on_fill("", 1, 4000, trade_id="c1", order_id=11)
+    assert ledger.chase_due(5.0, wait=3, limit=5) == [CancelAction(11)]
+    _, actions = ledger.on_cancel("", 11, 1)
+    assert [(a.volume, a.chase) for a in actions] == [(1, True)]
+    ledger.on_sent(actions[0].memo, None, 4001)
+    actions = ledger.retry_unsent()
+    assert [(a.memo, a.offset, a.volume) for a in actions] == [("3893-001/C1", "close", 1)]
+    fill_all(ledger, actions)
+    assert ledger.anchors[0].status == "已平" and ledger.short_count == 0
+
 
 def test_save_load_and_view() -> None:
     with tempfile.TemporaryDirectory() as tmp:
